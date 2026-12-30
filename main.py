@@ -117,7 +117,7 @@ def get_youtube_service():
                 print(f"Token refresh failed: {e}")
                 creds = None
 
-        # Browser flow sirf Windows (local) par chalao
+        # Browser flow sirf Windows par
         if not creds and IS_WINDOWS:
             flow = InstalledAppFlow.from_client_secrets_file(
                 CLIENT_SECRETS,
@@ -319,15 +319,17 @@ def auto_runner():
 
 @app.on_event("startup")
 def startup_event():
-    # Render env se token.json banao
+    # HAMESHA env se token.json overwrite karo
     token_json = os.environ.get("YOUTUBE_TOKEN_JSON")
-    if token_json and not os.path.exists(TOKEN_FILE):
+    if token_json:
         with open(TOKEN_FILE, "w", encoding="utf-8") as f:
             f.write(token_json)
+        print("token.json created from env")
 
     client_json = os.environ.get("YOUTUBE_CLIENT_SECRETS_JSON")
-    if client_json and not os.path.exists(CLIENT_SECRETS):
+    if client_json:
         with open(CLIENT_SECRETS, "w", encoding="utf-8") as f:
             f.write(client_json)
+        print("client_secrets.json created from env")
 
     threading.Thread(target=auto_runner, daemon=True).start()
