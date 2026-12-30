@@ -113,10 +113,12 @@ def get_youtube_service():
         if creds and creds.expired and creds.refresh_token:
             try:
                 creds.refresh(Request())
-            except Exception:
+            except Exception as e:
+                print(f"Token refresh failed: {e}")
                 creds = None
 
-        if not creds:
+        # Browser flow sirf Windows (local) par chalao
+        if not creds and IS_WINDOWS:
             flow = InstalledAppFlow.from_client_secrets_file(
                 CLIENT_SECRETS,
                 scopes=[
@@ -127,8 +129,12 @@ def get_youtube_service():
             )
             creds = flow.run_local_server(port=0, access_type="offline", prompt="consent")
 
-        with open(TOKEN_FILE, "w") as token:
-            token.write(creds.to_json())
+        if creds:
+            with open(TOKEN_FILE, "w") as token:
+                token.write(creds.to_json())
+
+    if not creds:
+        raise Exception("YouTube credentials nahi mile. Render par YOUTUBE_TOKEN_JSON env variable check karo.")
 
     return build("youtube", "v3", credentials=creds)
 
