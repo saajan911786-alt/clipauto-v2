@@ -4,6 +4,7 @@ import json
 import time
 import random
 import threading
+import base64
 import requests
 import snfy
 from fastapi import FastAPI, HTTPException
@@ -117,7 +118,6 @@ def get_youtube_service():
                 print(f"Token refresh failed: {e}")
                 creds = None
 
-        # Browser flow sirf Windows par
         if not creds and IS_WINDOWS:
             flow = InstalledAppFlow.from_client_secrets_file(
                 CLIENT_SECRETS,
@@ -134,7 +134,7 @@ def get_youtube_service():
                 token.write(creds.to_json())
 
     if not creds:
-        raise Exception("YouTube credentials nahi mile. Render par YOUTUBE_TOKEN_JSON env variable check karo.")
+        raise Exception("YouTube credentials nahi mile. Render par YOUTUBE_TOKEN_BASE64 env variable check karo.")
 
     return build("youtube", "v3", credentials=creds)
 
@@ -319,13 +319,26 @@ def auto_runner():
 
 @app.on_event("startup")
 def startup_event():
-    # HAMESHA env se token.json overwrite karo
-    token_json = os.environ.get("YOUTUBE_TOKEN_JSON")
-    if token_json:
-        with open(TOKEN_FILE, "w", encoding="utf-8") as f:
-            f.write(token_json)
-        print("token.json created from env")
+    # Base64 se token.json banao (primary)
+    token_b64 = os.environ.get("YOUTUBE_TOKEN_BASE64")
+    if token_b64:
+        try:
+            token_json = base64.b64decode(token_b64).decode("utf-8")
+            with open(TOKEN_FILE, "w", encoding="utf-8") as f:
+                f.write(token_json)
+            print("token.json created from base64 env")
+        except Exception as e:
+            print(f"Token decode failed: {e}")
 
+    # Fallback: plain JSON env
+    if not os.path.exists(TOKEN_FILE):
+        token_json = os.environ.get("YOUTUBE_TOKEN_JSON")
+        if token_json:
+            with open(TOKEN_FILE, "w", encoding="utf-8") as f:
+                f.write(token_json)
+            print("token.json created from JSON env")
+
+    # Client secrets
     client_json = os.environ.get("YOUTUBE_CLIENT_SECRETS_JSON")
     if client_json:
         with open(CLIENT_SECRETS, "w", encoding="utf-8") as f:
