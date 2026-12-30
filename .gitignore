@@ -1,0 +1,11 @@
+downloads/
+shorts/
+__pycache__/
+*.mp4
+*.mp3
+*.wav
+cookies.txt
+token.json
+client_secrets.json
+history.json
+.env
