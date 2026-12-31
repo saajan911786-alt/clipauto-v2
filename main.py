@@ -4,7 +4,6 @@ import json
 import time
 import random
 import threading
-import base64
 import requests
 import snfy
 from fastapi import FastAPI, HTTPException
@@ -107,7 +106,8 @@ def get_youtube_service():
     if os.path.exists(TOKEN_FILE):
         try:
             creds = Credentials.from_authorized_user_file(TOKEN_FILE)
-        except Exception:
+        except Exception as e:
+            print(f"Token file load failed: {e}")
             creds = None
 
     if not creds or not creds.valid:
@@ -134,7 +134,7 @@ def get_youtube_service():
                 token.write(creds.to_json())
 
     if not creds:
-        raise Exception("YouTube credentials nahi mile. Render par YOUTUBE_TOKEN_BASE64 env variable check karo.")
+        raise Exception("YouTube credentials nahi mile. Render par YOUTUBE_TOKEN_JSON env variable check karo.")
 
     return build("youtube", "v3", credentials=creds)
 
@@ -319,26 +319,17 @@ def auto_runner():
 
 @app.on_event("startup")
 def startup_event():
-    # Base64 se token.json banao (primary)
-    token_b64 = os.environ.get("YOUTUBE_TOKEN_BASE64")
-    if token_b64:
+    # Sirf YOUTUBE_TOKEN_JSON se token.json banao (validate karke)
+    token_json = os.environ.get("YOUTUBE_TOKEN_JSON")
+    if token_json:
         try:
-            token_json = base64.b64decode(token_b64).decode("utf-8")
+            json.loads(token_json)  # validate JSON
             with open(TOKEN_FILE, "w", encoding="utf-8") as f:
                 f.write(token_json)
-            print("token.json created from base64 env")
+            print("token.json created from YOUTUBE_TOKEN_JSON")
         except Exception as e:
-            print(f"Token decode failed: {e}")
+            print(f"Invalid YOUTUBE_TOKEN_JSON: {e}")
 
-    # Fallback: plain JSON env
-    if not os.path.exists(TOKEN_FILE):
-        token_json = os.environ.get("YOUTUBE_TOKEN_JSON")
-        if token_json:
-            with open(TOKEN_FILE, "w", encoding="utf-8") as f:
-                f.write(token_json)
-            print("token.json created from JSON env")
-
-    # Client secrets
     client_json = os.environ.get("YOUTUBE_CLIENT_SECRETS_JSON")
     if client_json:
         with open(CLIENT_SECRETS, "w", encoding="utf-8") as f:
