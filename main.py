@@ -44,11 +44,13 @@ if not GEMINI_API_KEY:
 
 client = genai.Client(api_key=GEMINI_API_KEY)
 
+# 25 topics ki list
 TOPICS = [
     "street food", "cheese burger", "spicy ramen", "chocolate cake",
     "pizza", "ice cream", "sushi", "biryani", "paneer tikka", "momos",
     "cold coffee", "milkshake", "pasta", "sandwich", "french fries",
     "chole bhature", "dosa", "burger", "noodles", "pav bhaji",
+    "gulab jamun", "samosa", "vada pav", "butter chicken", "dal makhani",
 ]
 
 class ShortRequest(BaseModel):
@@ -297,6 +299,10 @@ def serve_dashboard():
             return FileResponse(path)
     return {"message": "ClipAuto AI backend running."}
 
+@app.get("/topics")
+def get_topics():
+    return {"topics": TOPICS}
+
 @app.post("/create-short")
 def create_short(req: ShortRequest):
     return create_video_job(req.topic, req.duration)
@@ -306,10 +312,61 @@ def auto_create():
     topic = pick_unused_topic()
     return create_video_job(topic, 18)
 
+@app.get("/analytics")
+def get_analytics():
+    history = load_json(HISTORY_FILE, [])
+    if not history:
+        return {"videos": [], "summary": {}}
+
+    youtube = None
+    try:
+        youtube = get_youtube_service()
+    except Exception:
+        pass
+
+    updated = []
+    for item in history:
+        vid = item.get("video_id")
+        if youtube and vid:
+            try:
+                resp = youtube.videos().list(
+                    part="statistics,snippet",
+                    id=vid
+                ).execute()
+                if resp.get("items"):
+                    stats = resp["items"][0].get("statistics", {})
+                    item["views"] = int(stats.get("viewCount", 0))
+                    item["likes"] = int(stats.get("likeCount", 0))
+                    item["comments"] = int(stats.get("commentCount", 0))
+            except Exception:
+                pass
+        updated.append(item)
+
+    save_json(HISTORY_FILE, updated)
+
+    total_views = sum((v.get("views") or 0) for v in updated)
+    total_likes = sum((v.get("likes") or 0) for v in updated)
+    total_comments = sum((v.get("comments") or 0) for v in updated)
+
+    best = max(updated, key=lambda x: x.get("views") or 0) if updated else None
+    worst = min(updated, key=lambda x: x.get("views") or 0) if updated else None
+
+    return {
+        "videos": updated,
+        "summary": {
+            "total_videos": len(updated),
+            "total_views": total_views,
+            "total_likes": total_likes,
+            "total_comments": total_comments,
+            "best_video": best,
+            "worst_video": worst
+        }
+    }
+
 def auto_runner():
     while True:
         try:
-            time.sleep(4 * 60 * 60)
+            time.sleep(2 * 60 * 60)  # har 2 ghante
             topic = pick_unused_topic()
             print(f"[Auto] Creating video for: {topic}")
             create_video_job(topic, 18)
@@ -319,11 +376,10 @@ def auto_runner():
 
 @app.on_event("startup")
 def startup_event():
-    # Sirf YOUTUBE_TOKEN_JSON se token.json banao (validate karke)
     token_json = os.environ.get("YOUTUBE_TOKEN_JSON")
     if token_json:
         try:
-            json.loads(token_json)  # validate JSON
+            json.loads(token_json)
             with open(TOKEN_FILE, "w", encoding="utf-8") as f:
                 f.write(token_json)
             print("token.json created from YOUTUBE_TOKEN_JSON")

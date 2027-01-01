@@ -29,6 +29,10 @@
   .badge.ok { background:#14532d; color:#4ade80; }
   .badge.fail { background:#450a0a; color:#f87171; }
   .empty { text-align:center; color:#555; padding:30px; font-size:14px; }
+  .topics-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px; margin-bottom:16px; }
+  .topic-btn { padding:8px 12px; background:#22222c; border:1px solid #333; border-radius:6px; color:#eee; cursor:pointer; font-size:12px; text-align:center; }
+  .topic-btn:hover { background:#4f46e5; }
+  .topic-btn:disabled { background:#333; cursor:not-allowed; }
 </style>
 </head>
 <body>
@@ -40,12 +44,18 @@
   <div class="card"><h3>Total Videos</h3><div class="value" id="totalVideos">0</div></div>
   <div class="card"><h3>YouTube Uploads</h3><div class="value green" id="ytCount">0</div></div>
   <div class="card"><h3>Total Views</h3><div class="value" id="totalViews">0</div></div>
+  <div class="card"><h3>Total Likes</h3><div class="value" id="totalLikes">0</div></div>
 </div>
 
 <div class="section">
-  <h2>Create New Short</h2>
+  <h2>Quick Topic Upload (25 topics)</h2>
+  <div class="topics-grid" id="topicsGrid"></div>
+</div>
+
+<div class="section">
+  <h2>Create New Short (Custom Topic)</h2>
   <div class="controls">
-    <input id="topic" placeholder="Topic daalo (jaise: street food, burger, pizza...)">
+    <input id="topic" placeholder="Topic daalo (jaise: street food, biryani...)">
     <input id="duration" type="number" value="18" style="max-width:100px;">
     <button id="btn" onclick="createShort()">Create & Upload</button>
   </div>
@@ -54,11 +64,48 @@
 
 <div class="section">
   <h2>Recent Uploads</h2>
+  <button onclick="refreshAnalytics()" style="padding:10px 20px;background:#f59e0b;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600;margin-bottom:16px;">Refresh Stats</button>
   <div id="videoTable"><div class="empty">Abhi koi video upload nahi hui hai.</div></div>
 </div>
 
 <script>
 function fmt(n) { return (n||0).toLocaleString('en-IN'); }
+
+async function loadTopics() {
+  try {
+    const res = await fetch('/topics');
+    const data = await res.json();
+    const grid = document.getElementById('topicsGrid');
+    grid.innerHTML = '';
+    data.topics.forEach(topic => {
+      const btn = document.createElement('button');
+      btn.className = 'topic-btn';
+      btn.textContent = topic;
+      btn.onclick = () => quickUpload(topic, btn);
+      grid.appendChild(btn);
+    });
+  } catch(e) { console.error(e); }
+}
+
+async function quickUpload(topic, btn) {
+  const out = document.getElementById('out');
+  btn.disabled = true;
+  out.textContent = `Uploading ${topic}...`;
+  try {
+    const res = await fetch('/create-short', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({topic, duration: 18})
+    });
+    const data = await res.json();
+    out.textContent = JSON.stringify(data, null, 2);
+    await refreshAnalytics();
+  } catch(e) {
+    out.textContent = 'Error: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
 
 function renderTable(videos) {
   const container = document.getElementById('videoTable');
@@ -66,7 +113,7 @@ function renderTable(videos) {
     container.innerHTML = '<div class="empty">Abhi koi video upload nahi hui hai.</div>';
     return;
   }
-  let html = '<table><tr><th>Date</th><th>Topic</th><th>Title</th><th>Views</th><th>YouTube</th></tr>';
+  let html = '<table><tr><th>Date</th><th>Topic</th><th>Title</th><th>Views</th><th>Likes</th><th>YouTube</th></tr>';
   videos.slice().reverse().forEach(u => {
     const yt = u.youtube_url && u.youtube_url.includes('http')
       ? `<a href="${u.youtube_url}" target="_blank">Link</a>`
@@ -76,6 +123,7 @@ function renderTable(videos) {
       <td>${u.topic || '-'}</td>
       <td>${(u.title || '').slice(0,40)}</td>
       <td>${fmt(u.views)}</td>
+      <td>${fmt(u.likes)}</td>
       <td>${yt}</td>
     </tr>`;
   });
@@ -85,6 +133,7 @@ function renderTable(videos) {
   document.getElementById('totalVideos').textContent = videos.length;
   document.getElementById('ytCount').textContent = videos.filter(u => u.youtube_url && u.youtube_url.includes('http')).length;
   document.getElementById('totalViews').textContent = fmt(videos.reduce((s,v)=>s+(v.views||0),0));
+  document.getElementById('totalLikes').textContent = fmt(videos.reduce((s,v)=>s+(v.likes||0),0));
 }
 
 async function createShort() {
@@ -93,7 +142,6 @@ async function createShort() {
   const topic = document.getElementById('topic').value.trim();
   const duration = parseInt(document.getElementById('duration').value) || 18;
   if (!topic) { out.textContent = 'Error: Topic daalo!'; return; }
-
   btn.disabled = true;
   out.textContent = 'Processing... (Pixabay + FFmpeg + AI + YouTube Upload)';
   try {
@@ -120,6 +168,7 @@ async function refreshAnalytics() {
   } catch(e) { console.error(e); }
 }
 
+loadTopics();
 refreshAnalytics();
 </script>
 </body>
