@@ -44,13 +44,13 @@ if not GEMINI_API_KEY:
 
 client = genai.Client(api_key=GEMINI_API_KEY)
 
-# 25 topics ki list
-TOPICS = [
-    "street food", "cheese burger", "spicy ramen", "chocolate cake",
-    "pizza", "ice cream", "sushi", "biryani", "paneer tikka", "momos",
-    "cold coffee", "milkshake", "pasta", "sandwich", "french fries",
-    "chole bhature", "dosa", "burger", "noodles", "pav bhaji",
-    "gulab jamun", "samosa", "vada pav", "butter chicken", "dal makhani",
+# 25 topics — 5 din ke liye 6-6 topics
+DAILY_GROUPS = [
+    ["street food", "cheese burger", "spicy ramen", "chocolate cake", "pizza", "ice cream"],
+    ["sushi", "biryani", "paneer tikka", "momos", "cold coffee", "milkshake"],
+    ["pasta", "sandwich", "french fries", "chole bhature", "dosa", "burger"],
+    ["noodles", "pav bhaji", "gulab jamun", "samosa", "vada pav", "butter chicken"],
+    ["dal makhani", "street food", "cheese burger", "spicy ramen", "chocolate cake", "pizza"],
 ]
 
 class ShortRequest(BaseModel):
@@ -69,17 +69,6 @@ def load_json(path, default):
 def save_json(path, data):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
-
-def pick_unused_topic():
-    used = load_json(USED_TOPICS_FILE, [])
-    available = [t for t in TOPICS if t not in used]
-    if not available:
-        used = []
-        available = TOPICS[:]
-    topic = random.choice(available)
-    used.append(topic)
-    save_json(USED_TOPICS_FILE, used)
-    return topic
 
 def generate_ai_text(prompt: str) -> str:
     fallback_models = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-4-neon"]
@@ -301,7 +290,7 @@ def serve_dashboard():
 
 @app.get("/topics")
 def get_topics():
-    return {"topics": TOPICS}
+    return {"topics": DAILY_GROUPS[0]}
 
 @app.post("/create-short")
 def create_short(req: ShortRequest):
@@ -309,7 +298,9 @@ def create_short(req: ShortRequest):
 
 @app.post("/auto-create")
 def auto_create():
-    topic = pick_unused_topic()
+    day_number = int(time.strftime("%j"))
+    group = DAILY_GROUPS[day_number % len(DAILY_GROUPS)]
+    topic = random.choice(group)
     return create_video_job(topic, 18)
 
 @app.get("/analytics")
@@ -364,12 +355,23 @@ def get_analytics():
     }
 
 def auto_runner():
+    """Har din 6 topics upload karega, 4 ghante ke gap se"""
     while True:
         try:
-            time.sleep(2 * 60 * 60)  # har 2 ghante
-            topic = pick_unused_topic()
-            print(f"[Auto] Creating video for: {topic}")
-            create_video_job(topic, 18)
+            day_number = int(time.strftime("%j"))
+            group = DAILY_GROUPS[day_number % len(DAILY_GROUPS)]
+            print(f"[Auto] Aaj ka din {day_number}. Topics: {group}")
+
+            for topic in group:
+                print(f"[Auto] Creating video for: {topic}")
+                create_video_job(topic, 18)
+                # Har video ke baad 4 ghante wait
+                time.sleep(4 * 60 * 60)
+
+            # 6 videos ke baad agla din
+            print("[Auto] Aaj ke 6 videos complete. Kal ke liye wait...")
+            time.sleep(12 * 60 * 60)
+
         except Exception as e:
             print(f"[Auto] Error: {e}")
             time.sleep(300)
