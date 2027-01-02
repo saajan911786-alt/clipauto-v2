@@ -32,7 +32,6 @@ SHORTS_DIR = os.path.join(BASE_DIR, "shorts")
 CLIENT_SECRETS = os.path.join(BASE_DIR, "client_secrets.json")
 TOKEN_FILE = os.path.join(BASE_DIR, "token.json")
 HISTORY_FILE = os.path.join(BASE_DIR, "history.json")
-USED_TOPICS_FILE = os.path.join(BASE_DIR, "used_topics.json")
 os.makedirs(DOWNLOADS_DIR, exist_ok=True)
 os.makedirs(SHORTS_DIR, exist_ok=True)
 
@@ -44,7 +43,6 @@ if not GEMINI_API_KEY:
 
 client = genai.Client(api_key=GEMINI_API_KEY)
 
-# 25 topics — 5 din ke liye 6-6 topics
 DAILY_GROUPS = [
     ["street food", "cheese burger", "spicy ramen", "chocolate cake", "pizza", "ice cream"],
     ["sushi", "biryani", "paneer tikka", "momos", "cold coffee", "milkshake"],
@@ -290,7 +288,9 @@ def serve_dashboard():
 
 @app.get("/topics")
 def get_topics():
-    return {"topics": DAILY_GROUPS[0]}
+    day_number = int(time.strftime("%j"))
+    group = DAILY_GROUPS[day_number % len(DAILY_GROUPS)]
+    return {"topics": group}
 
 @app.post("/create-short")
 def create_short(req: ShortRequest):
@@ -300,7 +300,16 @@ def create_short(req: ShortRequest):
 def auto_create():
     day_number = int(time.strftime("%j"))
     group = DAILY_GROUPS[day_number % len(DAILY_GROUPS)]
-    topic = random.choice(group)
+    
+    history = load_json(HISTORY_FILE, [])
+    today = time.strftime("%Y-%m-%d")
+    used_today = [h["topic"] for h in history if h.get("date", "").startswith(today)]
+    
+    available = [t for t in group if t not in used_today]
+    if not available:
+        return {"status": "done", "detail": "Aaj ke 6 topics complete"}
+    
+    topic = available[0]
     return create_video_job(topic, 18)
 
 @app.get("/analytics")
@@ -354,28 +363,6 @@ def get_analytics():
         }
     }
 
-def auto_runner():
-    """Har din 6 topics upload karega, 4 ghante ke gap se"""
-    while True:
-        try:
-            day_number = int(time.strftime("%j"))
-            group = DAILY_GROUPS[day_number % len(DAILY_GROUPS)]
-            print(f"[Auto] Aaj ka din {day_number}. Topics: {group}")
-
-            for topic in group:
-                print(f"[Auto] Creating video for: {topic}")
-                create_video_job(topic, 18)
-                # Har video ke baad 4 ghante wait
-                time.sleep(4 * 60 * 60)
-
-            # 6 videos ke baad agla din
-            print("[Auto] Aaj ke 6 videos complete. Kal ke liye wait...")
-            time.sleep(12 * 60 * 60)
-
-        except Exception as e:
-            print(f"[Auto] Error: {e}")
-            time.sleep(300)
-
 @app.on_event("startup")
 def startup_event():
     token_json = os.environ.get("YOUTUBE_TOKEN_JSON")
@@ -393,5 +380,3 @@ def startup_event():
         with open(CLIENT_SECRETS, "w", encoding="utf-8") as f:
             f.write(client_json)
         print("client_secrets.json created from env")
-
-    threading.Thread(target=auto_runner, daemon=True).start()
